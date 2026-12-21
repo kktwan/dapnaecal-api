@@ -18,6 +18,7 @@ import com.dapnaecal.api.domain.user.entity.User;
 import com.dapnaecal.api.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.LinkedMultiValueMap;
@@ -259,9 +260,29 @@ public class GoogleCalendarSyncService {
         }
 
         token.markSynced(OffsetDateTime.now());
-        sseNotificationService.pushSync(userId, "calendars");
-        sseNotificationService.pushSync(userId, "events");
+        if (imported + updated + deleted > 0) {
+            sseNotificationService.pushSync(userId, "calendars");
+            sseNotificationService.pushSync(userId, "events");
+        }
         return new SyncResult(imported, updated, deleted, token.getGoogleEmail());
+    }
+
+    /** 연동된 모든 사용자의 Google 캘린더를 5분마다 자동 백그라운드 동기화 */
+    @Scheduled(fixedDelay = 300_000, initialDelay = 60_000)
+    public void scheduledAutoSyncAll() {
+        List<GoogleCalendarToken> tokens = tokenRepository.findAll();
+        for (GoogleCalendarToken token : tokens) {
+            Long userId = token.getUser().getId();
+            try {
+                SyncResult res = syncFromGoogle(userId);
+                if (res.imported() + res.updated() + res.deleted() > 0) {
+                    log.info("Auto-synced Google Calendar for user {}: +{} ~{} -{}",
+                            userId, res.imported(), res.updated(), res.deleted());
+                }
+            } catch (Exception ex) {
+                log.warn("Auto-sync Google Calendar failed for user {}: {}", userId, ex.getMessage());
+            }
+        }
     }
 
     @Transactional
