@@ -1,10 +1,15 @@
 package com.dapnaecal.api.domain.sse.service;
 
+import com.dapnaecal.api.domain.sse.entity.Notification;
+import com.dapnaecal.api.domain.sse.repository.NotificationRepository;
+import com.dapnaecal.api.domain.user.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -12,10 +17,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class SseNotificationService {
 
     private static final long DEFAULT_TIMEOUT_MS = 30 * 60 * 1000L; // 30 minutes
     private final Map<Long, List<SseEmitter>> emitters = new ConcurrentHashMap<>();
+    private final NotificationRepository notificationRepository;
+    private final UserRepository userRepository;
 
     public SseEmitter subscribe(Long userId) {
         SseEmitter emitter = new SseEmitter(DEFAULT_TIMEOUT_MS);
@@ -34,11 +42,32 @@ public class SseNotificationService {
     }
 
     public void pushToast(Long userId, String type, String message) {
-        sendEvent(userId, "notification", Map.of(
-                "type", type,
-                "message", message,
-                "timestamp", System.currentTimeMillis()
-        ));
+        Long savedId = null;
+        long timestamp = System.currentTimeMillis();
+        try {
+            if (userRepository.existsById(userId)) {
+                Notification saved = notificationRepository.save(Notification.builder()
+                        .user(userRepository.getReferenceById(userId))
+                        .type(type != null ? type : "info")
+                        .message(message)
+                        .build());
+                savedId = saved.getId();
+                if (saved.getCreatedAt() != null) {
+                    timestamp = saved.getCreatedAt().toInstant().toEpochMilli();
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("Failed to persist notification for user {}: {}", userId, ex.getMessage());
+        }
+
+        Map<String, Object> payload = new HashMap<>();
+        if (savedId != null) {
+            payload.put("id", savedId);
+        }
+        payload.put("type", type != null ? type : "info");
+        payload.put("message", message);
+        payload.put("timestamp", timestamp);
+        sendEvent(userId, "notification", payload);
     }
 
     public void pushSync(Long userId, String resource) {
