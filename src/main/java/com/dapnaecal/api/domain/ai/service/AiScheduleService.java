@@ -130,7 +130,8 @@ public class AiScheduleService {
                     - 최근 대화 내역의 맥락("전부 삭제해줘", "순서대로", "그거 옮겨줘" 등)을 반드시 반영하세요.
                     - 일정 삭제/취소 요청(1개든 여러 개든, "오늘 일정 전부 삭제", "전부 삭제해줘" 포함!) -> UI에 확인 버튼이 따로 뜨므로 거부하지 말고, 해당하는 모든 일정을 deleteTargets 배열에 담아 actionType="DELETE_EVENT"로 응답하세요!
                     - 새 일정 등록/추가/예약 -> actionType="CREATE_EVENT", event 채우기
-                    - 기존 일정 시간/장소/제목 변경 -> actionType="UPDATE_EVENT", targetId + event 채우기
+                    - 기존 일정 시간/장소/제목/알림 변경 -> actionType="UPDATE_EVENT", targetId + event 채우기
+                    - 알림 시간 요청("10분 전 알림", "30분 전", "1시간 전", "정시 알림", "하루 전") -> event.reminderMinutes에 분 단위 정수로 정확히 설정(정시=0, 10분 전=10, 30분 전=30, 1시간 전=60, 하루 전=1440). "알림 없이/알림 끄기" -> null. 별도 언급이 없으면 기본 10.
                     - 새 할 일 추가 -> actionType="CREATE_TODO", todo 채우기
                     - 기존 할 일 완료 -> actionType="COMPLETE_TODO", targetId + targetTitle 채우기
                     - 조회/브리핑/빈 시간 질문 -> actionType="ANSWER"
@@ -170,6 +171,9 @@ public class AiScheduleService {
             if (("CREATE_EVENT".equals(actionType) || "UPDATE_EVENT".equals(actionType))
                     && node.has("event") && !node.get("event").isNull()) {
                 JsonNode ev = node.get("event");
+                Integer reminderMinutes = ev.has("reminderMinutes")
+                        ? (ev.get("reminderMinutes").isNull() ? null : ev.get("reminderMinutes").asInt(10))
+                        : 10;
                 parsedEvent = new ParsedScheduleResponse(
                         ev.path("title").asText(targetTitle != null ? targetTitle : request.message()),
                         OffsetDateTime.parse(ev.path("startAt").asText()),
@@ -177,7 +181,7 @@ public class AiScheduleService {
                         ev.path("allDay").asBoolean(false),
                         ev.path("location").isNull() ? null : ev.path("location").asText(null),
                         ev.path("rrule").isNull() ? null : ev.path("rrule").asText(null),
-                        ev.path("reminderMinutes").isNumber() ? ev.path("reminderMinutes").asInt() : 30,
+                        reminderMinutes,
                         "GEMINI"
                 );
             }
