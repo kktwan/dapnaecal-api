@@ -149,8 +149,12 @@ public class EventController {
         }
 
         Event saved = eventRepository.save(event);
-        sseNotificationService.pushToast(principal.userId(), "success", "일정 '" + saved.getTitle() + "'이 등록되었습니다.");
-        sseNotificationService.pushSync(principal.userId(), "events");
+        notifyCalendarMembers(
+                cal,
+                principal.userId(),
+                "success", "일정 '" + saved.getTitle() + "'이 등록되었습니다.",
+                "info", "[" + cal.getName() + "] " + creator.getName() + "님이 '" + saved.getTitle() + "' 일정을 등록했습니다."
+        );
         return ApiResponse.ok(toDto(saved, List.of()));
     }
 
@@ -167,6 +171,8 @@ public class EventController {
         Calendar cal = calendarMemberRepository.findByCalendarIdAndUserId(req.calendarId(), principal.userId())
                 .orElseThrow(() -> BusinessException.forbidden("수정 권한이 없습니다."))
                 .getCalendar();
+        User editor = userRepository.findById(principal.userId())
+                .orElseThrow(() -> BusinessException.notFound("사용자를 찾을 수 없습니다."));
 
         Map<String, Object> meta = event.getMetadata() != null ? new HashMap<>(event.getMetadata()) : new HashMap<>();
         if (req.lat() != null && req.lng() != null) {
@@ -185,8 +191,12 @@ public class EventController {
                 req.rrule(),
                 meta
         );
-        sseNotificationService.pushToast(principal.userId(), "success", "일정 '" + event.getTitle() + "'이 수정되었습니다.");
-        sseNotificationService.pushSync(principal.userId(), "events");
+        notifyCalendarMembers(
+                cal,
+                principal.userId(),
+                "success", "일정 '" + event.getTitle() + "'이 수정되었습니다.",
+                "info", "[" + cal.getName() + "] " + editor.getName() + "님이 '" + event.getTitle() + "' 일정을 수정했습니다."
+        );
         return ApiResponse.ok(toDto(event, List.of()));
     }
 
@@ -199,11 +209,19 @@ public class EventController {
     ) {
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> BusinessException.notFound("일정을 찾을 수 없습니다."));
-        calendarMemberRepository.findByCalendarIdAndUserId(event.getCalendar().getId(), principal.userId())
-                .orElseThrow(() -> BusinessException.forbidden("삭제 권한이 없습니다."));
+        Calendar cal = calendarMemberRepository.findByCalendarIdAndUserId(event.getCalendar().getId(), principal.userId())
+                .orElseThrow(() -> BusinessException.forbidden("삭제 권한이 없습니다."))
+                .getCalendar();
+        User actor = userRepository.findById(principal.userId())
+                .orElseThrow(() -> BusinessException.notFound("사용자를 찾을 수 없습니다."));
+        String title = event.getTitle();
         eventRepository.delete(event);
-        sseNotificationService.pushToast(principal.userId(), "info", "일정 '" + event.getTitle() + "'이 삭제되었습니다.");
-        sseNotificationService.pushSync(principal.userId(), "events");
+        notifyCalendarMembers(
+                cal,
+                principal.userId(),
+                "info", "일정 '" + title + "'이 삭제되었습니다.",
+                "info", "[" + cal.getName() + "] " + actor.getName() + "님이 '" + title + "' 일정을 삭제했습니다."
+        );
         return ApiResponse.ok();
     }
 
@@ -217,14 +235,54 @@ public class EventController {
     ) {
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> BusinessException.notFound("일정을 찾을 수 없습니다."));
+        Calendar cal = calendarMemberRepository.findByCalendarIdAndUserId(event.getCalendar().getId(), principal.userId())
+                .orElseThrow(() -> BusinessException.forbidden("댓글 작성 권한이 없습니다."))
+                .getCalendar();
         User user = userRepository.findById(principal.userId())
                 .orElseThrow(() -> BusinessException.notFound("사용자를 찾을 수 없습니다."));
+        String content = req.content().trim();
         EventComment saved = eventCommentRepository.save(EventComment.builder()
                 .event(event)
                 .user(user)
-                .content(req.content().trim())
+                .content(content)
                 .build());
+
+        String preview = content.length() > 28 ? content.substring(0, 28) + "…" : content;
+        notifyCalendarMembers(
+                cal,
+                principal.userId(),
+                null, null,
+                "info", "💬 [" + cal.getName() + "] " + user.getName() + "님 · '" + event.getTitle() + "': " + preview
+        );
+
         return ApiResponse.ok(new CommentDto(saved.getId(), user.getName(), saved.getContent(), saved.getCreatedAt()));
+    }
+
+    private void notifyCalendarMembers(
+            Calendar cal,
+            Long actorUserId,
+            String actorToastType,
+            String actorMessage,
+            String otherToastType,
+            String otherMessage
+    ) {
+        if (actorMessage != null) {
+            sseNotificationService.pushToast(actorUserId, actorToastType, actorMessage);
+        }
+        sseNotificationService.pushSync(actorUserId, "events");
+
+        if (!"SHARED".equals(cal.getType())) {
+            return;
+        }
+        calendarMemberRepository.findAllByCalendarIdWithUser(cal.getId()).forEach(member -> {
+            Long targetId = member.getUser().getId();
+            if (!targetId.equals(actorUserId)) {
+                if (otherMessage != null) {
+                    sseNotificationService.pushToast(targetId, otherToastType, otherMessage);
+                }
+                sseNotificationService.pushSync(targetId, "events");
+            }
+        });
     }
 
     private EventDto toDto(Event e, List<CommentDto> comments) {
