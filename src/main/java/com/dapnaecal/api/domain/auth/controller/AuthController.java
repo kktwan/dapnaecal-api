@@ -181,6 +181,18 @@ public class AuthController {
         return ApiResponse.ok(new UserInfo(user.getId(), user.getEmail(), user.getName(), user.getProvider(), user.getAvatarUrl()));
     }
 
+    @Operation(summary = "로그인 세션 연장 (JWT 재발급)")
+    @PostMapping("/extend")
+    @Transactional(readOnly = true)
+    public ApiResponse<AuthTokenResponse> extendSession(@AuthenticationPrincipal UserPrincipal principal) {
+        if (principal == null) {
+            throw BusinessException.unauthorized("세션이 만료되었습니다. 다시 로그인해 주세요.");
+        }
+        User user = userRepository.findById(principal.userId())
+                .orElseThrow(() -> BusinessException.notFound("사용자를 찾을 수 없습니다."));
+        return ApiResponse.ok(issueTokens(user));
+    }
+
     private AuthTokenResponse issueTokens(User user) {
         String access = jwtTokenProvider.createAccessToken(user.getId(), user.getEmail(), user.getRole());
         String refresh = jwtTokenProvider.createRefreshToken(user.getId());
