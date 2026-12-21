@@ -1,0 +1,57 @@
+# Oracle Cloud A1 (/data/dapnaecal/docker-compose.app.yml)
+# Blue-Green 무중단 배포용 API & Web 컨테이너 정의 (공용 infra-net, infra-postgres 사용)
+
+x-api-common: &api-common
+  image: ghcr.io/kktwan/dapnaecal-api:latest
+  restart: unless-stopped
+  env_file:
+    - .env
+  environment:
+    SPRING_PROFILES_ACTIVE: prod
+    DB_URL: jdbc:postgresql://infra-postgres:5432/dapnaecal
+    CORS_ALLOWED_ORIGINS: https://dapnaecal.duckdns.org
+    KAKAO_REDIRECT_URI: https://dapnaecal.duckdns.org/oauth/callback/kakao
+    GOOGLE_REDIRECT_URI: https://dapnaecal.duckdns.org/oauth/callback/google
+    JAVA_TOOL_OPTIONS: "-Xms256m -Xmx512m -XX:+UseG1GC -XX:MaxGCPauseMillis=200"
+    TZ: Asia/Seoul
+  expose:
+    - "8080"
+  mem_limit: 768m
+  networks:
+    - infra-net
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+x-web-common: &web-common
+  image: ghcr.io/kktwan/dapnaecal-web:latest
+  restart: unless-stopped
+  expose:
+    - "80"
+  mem_limit: 128m
+  networks:
+    - infra-net
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  dapnaecal-api-blue:
+    <<: *api-common
+    container_name: dapnaecal-api-blue
+
+  dapnaecal-api-green:
+    <<: *api-common
+    container_name: dapnaecal-api-green
+
+  dapnaecal-web-blue:
+    <<: *web-common
+    container_name: dapnaecal-web-blue
+
+  dapnaecal-web-green:
+    <<: *web-common
+    container_name: dapnaecal-web-green
+
+networks:
+  infra-net:
+    external: true
