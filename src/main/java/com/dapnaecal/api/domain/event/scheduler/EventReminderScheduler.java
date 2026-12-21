@@ -50,8 +50,9 @@ public class EventReminderScheduler {
                 String msg = "⏰ " + prefix + " '" + event.getTitle() + "' (" + timeText + ")"
                         + (event.getLocation() != null && !event.getLocation().isBlank() ? " · " + event.getLocation() : "");
 
+                String targetUrl = "/calendar?eventId=" + event.getId();
                 calendarMemberRepository.findAllByCalendarIdWithUser(event.getCalendar().getId())
-                        .forEach(member -> sseNotificationService.pushToast(member.getUser().getId(), "info", msg));
+                        .forEach(member -> sseNotificationService.pushToast(member.getUser().getId(), "info", msg, targetUrl));
                 log.info("Dispatched reminder {} for event '{}' ({})", reminder.getId(), event.getTitle(), prefix);
             }
         }

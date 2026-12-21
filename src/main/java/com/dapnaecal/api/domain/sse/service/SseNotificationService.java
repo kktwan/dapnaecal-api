@@ -44,6 +44,10 @@ public class SseNotificationService {
     }
 
     public void pushToast(Long userId, String type, String message) {
+        pushToast(userId, type, message, "/calendar");
+    }
+
+    public void pushToast(Long userId, String type, String message, String targetUrl) {
         Long savedId = null;
         long timestamp = System.currentTimeMillis();
         try {
@@ -72,7 +76,7 @@ public class SseNotificationService {
         sendEvent(userId, "notification", payload);
 
         // 등록된 모바일/브라우저 PWA 기기로 실제 웹 푸시 발송
-        webPushService.sendPushAsync(userId, "답내캘", message, "/calendar");
+        webPushService.sendPushAsync(userId, "답내캘", message, targetUrl != null ? targetUrl : "/calendar");
     }
 
     public void pushSync(Long userId, String resource) {

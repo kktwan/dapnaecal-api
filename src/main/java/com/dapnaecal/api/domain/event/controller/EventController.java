@@ -174,7 +174,8 @@ public class EventController {
                 cal,
                 principal.userId(),
                 "success", "일정 '" + saved.getTitle() + "'이 등록되었습니다.",
-                "info", "[" + cal.getName() + "] " + creator.getName() + "님이 '" + saved.getTitle() + "' 일정을 등록했습니다."
+                "info", "[" + cal.getName() + "] " + creator.getName() + "님이 '" + saved.getTitle() + "' 일정을 등록했습니다.",
+                "/calendar?eventId=" + saved.getId()
         );
         return ApiResponse.ok(toDto(saved, req.reminderMinutes(), List.of()));
     }
@@ -224,7 +225,8 @@ public class EventController {
                 cal,
                 principal.userId(),
                 "success", "일정 '" + event.getTitle() + "'이 수정되었습니다.",
-                "info", "[" + cal.getName() + "] " + editor.getName() + "님이 '" + event.getTitle() + "' 일정을 수정했습니다."
+                "info", "[" + cal.getName() + "] " + editor.getName() + "님이 '" + event.getTitle() + "' 일정을 수정했습니다.",
+                "/calendar?eventId=" + event.getId()
         );
         return ApiResponse.ok(toDto(event, req.reminderMinutes(), List.of()));
     }
@@ -249,7 +251,8 @@ public class EventController {
                 cal,
                 principal.userId(),
                 "info", "일정 '" + title + "'이 삭제되었습니다.",
-                "info", "[" + cal.getName() + "] " + actor.getName() + "님이 '" + title + "' 일정을 삭제했습니다."
+                "info", "[" + cal.getName() + "] " + actor.getName() + "님이 '" + title + "' 일정을 삭제했습니다.",
+                "/calendar"
         );
         return ApiResponse.ok();
     }
@@ -281,7 +284,8 @@ public class EventController {
                 cal,
                 principal.userId(),
                 null, null,
-                "info", "💬 [" + cal.getName() + "] " + user.getName() + "님 · '" + event.getTitle() + "': " + preview
+                "info", "💬 [" + cal.getName() + "] " + user.getName() + "님 · '" + event.getTitle() + "': " + preview,
+                "/calendar?eventId=" + event.getId()
         );
 
         return ApiResponse.ok(new CommentDto(saved.getId(), user.getName(), saved.getContent(), saved.getCreatedAt()));
@@ -293,10 +297,11 @@ public class EventController {
             String actorToastType,
             String actorMessage,
             String otherToastType,
-            String otherMessage
+            String otherMessage,
+            String targetUrl
     ) {
         if (actorMessage != null) {
-            sseNotificationService.pushToast(actorUserId, actorToastType, actorMessage);
+            sseNotificationService.pushToast(actorUserId, actorToastType, actorMessage, targetUrl);
         }
         sseNotificationService.pushSync(actorUserId, "events");
 
@@ -307,7 +312,7 @@ public class EventController {
             Long targetId = member.getUser().getId();
             if (!targetId.equals(actorUserId)) {
                 if (otherMessage != null) {
-                    sseNotificationService.pushToast(targetId, otherToastType, otherMessage);
+                    sseNotificationService.pushToast(targetId, otherToastType, otherMessage, targetUrl);
                 }
                 sseNotificationService.pushSync(targetId, "events");
             }
