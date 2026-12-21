@@ -63,6 +63,8 @@ public class AuthController {
 
     public record UserInfo(Long id, String email, String name, String provider, String avatarUrl) {}
 
+    public record UpdateProfileRequest(@NotBlank String name) {}
+
     public record AuthTokenResponse(String accessToken, String refreshToken, UserInfo user) {}
 
     @Operation(summary = "이메일 회원가입")
@@ -127,7 +129,11 @@ public class AuthController {
     ) {
         User user = userRepository.findByEmail(email)
                 .map(existing -> {
-                    existing.updateProfile(name, avatarUrl);
+                    boolean incomingIsDefault = "카카오 사용자".equals(name) || "구글 사용자".equals(name);
+                    String nextName = (incomingIsDefault && existing.getName() != null && !existing.getName().isBlank())
+                            ? existing.getName()
+                            : name;
+                    existing.updateProfile(nextName, avatarUrl);
                     return existing;
                 })
                 .orElseGet(() -> {
@@ -152,6 +158,26 @@ public class AuthController {
         }
         User user = userRepository.findById(principal.userId())
                 .orElseThrow(() -> BusinessException.notFound("사용자를 찾을 수 없습니다."));
+        return ApiResponse.ok(new UserInfo(user.getId(), user.getEmail(), user.getName(), user.getProvider(), user.getAvatarUrl()));
+    }
+
+    @Operation(summary = "닉네임 변경")
+    @PatchMapping("/me")
+    @Transactional
+    public ApiResponse<UserInfo> updateProfile(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody UpdateProfileRequest req
+    ) {
+        if (principal == null) {
+            throw BusinessException.unauthorized("로그인이 필요합니다.");
+        }
+        User user = userRepository.findById(principal.userId())
+                .orElseThrow(() -> BusinessException.notFound("사용자를 찾을 수 없습니다."));
+        String trimmed = req.name().trim();
+        if (trimmed.length() > 30) {
+            throw BusinessException.badRequest("닉네임은 30자 이내로 입력해주세요.");
+        }
+        user.updateProfile(trimmed, null);
         return ApiResponse.ok(new UserInfo(user.getId(), user.getEmail(), user.getName(), user.getProvider(), user.getAvatarUrl()));
     }
 

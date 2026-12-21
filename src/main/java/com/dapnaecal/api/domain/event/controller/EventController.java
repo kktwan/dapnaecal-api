@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -227,6 +228,7 @@ public class EventController {
     }
 
     private EventDto toDto(Event e, List<CommentDto> comments) {
+        ZoneOffset kst = ZoneOffset.ofHours(9);
         Map<String, Object> meta = e.getMetadata();
         Double lat = meta != null && meta.get("lat") instanceof Number n ? n.doubleValue() : null;
         Double lng = meta != null && meta.get("lng") instanceof Number n ? n.doubleValue() : null;
@@ -238,8 +240,8 @@ public class EventController {
                 e.getLocation(),
                 lat,
                 lng,
-                e.getStartAt(),
-                e.getEndAt(),
+                e.getStartAt() != null ? e.getStartAt().withOffsetSameInstant(kst) : null,
+                e.getEndAt() != null ? e.getEndAt().withOffsetSameInstant(kst) : null,
                 e.isAllDay(),
                 e.getRrule(),
                 e.getSource(),

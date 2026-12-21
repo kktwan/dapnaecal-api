@@ -19,7 +19,7 @@ ${COMPOSE} up -d --no-deps --force-recreate "${TARGET}"
 
 echo "[WEB Blue-Green] Waiting for ${TARGET} health check..."
 for i in $(seq 1 15); do
-  if docker exec "${TARGET}" wget -qO- http://localhost:80/health | grep -q "OK"; then
+  if docker exec "${TARGET}" wget -qO- http://127.0.0.1:80/health | grep -q "OK"; then
     echo "[WEB Blue-Green] ${TARGET} is UP!"
     break
   fi
