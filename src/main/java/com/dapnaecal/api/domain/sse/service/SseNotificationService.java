@@ -1,5 +1,6 @@
 package com.dapnaecal.api.domain.sse.service;
 
+import com.dapnaecal.api.domain.push.service.WebPushService;
 import com.dapnaecal.api.domain.sse.entity.Notification;
 import com.dapnaecal.api.domain.sse.repository.NotificationRepository;
 import com.dapnaecal.api.domain.user.repository.UserRepository;
@@ -24,6 +25,7 @@ public class SseNotificationService {
     private final Map<Long, List<SseEmitter>> emitters = new ConcurrentHashMap<>();
     private final NotificationRepository notificationRepository;
     private final UserRepository userRepository;
+    private final WebPushService webPushService;
 
     public SseEmitter subscribe(Long userId) {
         SseEmitter emitter = new SseEmitter(DEFAULT_TIMEOUT_MS);
@@ -68,6 +70,9 @@ public class SseNotificationService {
         payload.put("message", message);
         payload.put("timestamp", timestamp);
         sendEvent(userId, "notification", payload);
+
+        // 등록된 모바일/브라우저 PWA 기기로 실제 웹 푸시 발송
+        webPushService.sendPushAsync(userId, "답내캘", message, "/calendar");
     }
 
     public void pushSync(Long userId, String resource) {

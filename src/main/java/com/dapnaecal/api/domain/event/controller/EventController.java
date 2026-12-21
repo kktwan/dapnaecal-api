@@ -7,8 +7,10 @@ import com.dapnaecal.api.domain.calendar.entity.Calendar;
 import com.dapnaecal.api.domain.calendar.repository.CalendarMemberRepository;
 import com.dapnaecal.api.domain.event.entity.Event;
 import com.dapnaecal.api.domain.event.entity.EventComment;
+import com.dapnaecal.api.domain.event.entity.EventReminder;
 import com.dapnaecal.api.domain.event.repository.EventCommentRepository;
 import com.dapnaecal.api.domain.event.repository.EventQueryRepository;
+import com.dapnaecal.api.domain.event.repository.EventReminderRepository;
 import com.dapnaecal.api.domain.event.repository.EventRepository;
 import com.dapnaecal.api.domain.sse.service.SseNotificationService;
 import com.dapnaecal.api.domain.user.entity.User;
@@ -40,6 +42,7 @@ public class EventController {
     private final EventRepository eventRepository;
     private final EventQueryRepository eventQueryRepository;
     private final EventCommentRepository eventCommentRepository;
+    private final EventReminderRepository eventReminderRepository;
     private final CalendarMemberRepository calendarMemberRepository;
     private final UserRepository userRepository;
     private final SseNotificationService sseNotificationService;
@@ -59,6 +62,7 @@ public class EventController {
             boolean allDay,
             String rrule,
             String source,
+            Integer reminderMinutes,
             List<CommentDto> comments
     ) {}
 
@@ -73,7 +77,8 @@ public class EventController {
             @NotNull OffsetDateTime endAt,
             boolean allDay,
             String rrule,
-            String source
+            String source,
+            Integer reminderMinutes
     ) {}
 
     public record CommentRequest(@NotBlank String content) {}
@@ -108,8 +113,17 @@ public class EventController {
                         )
                 ));
 
+        Map<Long, Integer> reminderByEvent = eventIds.isEmpty()
+                ? Map.of()
+                : eventReminderRepository.findAllByEventIdIn(eventIds).stream()
+                .collect(Collectors.toMap(
+                        r -> r.getEvent().getId(),
+                        EventReminder::getMinutesBefore,
+                        (a, b) -> a
+                ));
+
         List<EventDto> dtos = events.stream()
-                .map(e -> toDto(e, commentsByEvent.getOrDefault(e.getId(), List.of())))
+                .map(e -> toDto(e, reminderByEvent.get(e.getId()), commentsByEvent.getOrDefault(e.getId(), List.of())))
                 .toList();
         return ApiResponse.ok(dtos);
     }
@@ -149,13 +163,20 @@ public class EventController {
         }
 
         Event saved = eventRepository.save(event);
+        if (req.reminderMinutes() != null && req.reminderMinutes() >= 0) {
+            eventReminderRepository.save(EventReminder.builder()
+                    .event(saved)
+                    .minutesBefore(req.reminderMinutes())
+                    .channel("APP")
+                    .build());
+        }
         notifyCalendarMembers(
                 cal,
                 principal.userId(),
                 "success", "일정 '" + saved.getTitle() + "'이 등록되었습니다.",
                 "info", "[" + cal.getName() + "] " + creator.getName() + "님이 '" + saved.getTitle() + "' 일정을 등록했습니다."
         );
-        return ApiResponse.ok(toDto(saved, List.of()));
+        return ApiResponse.ok(toDto(saved, req.reminderMinutes(), List.of()));
     }
 
     @Operation(summary = "일정 수정")
@@ -191,13 +212,21 @@ public class EventController {
                 req.rrule(),
                 meta
         );
+        eventReminderRepository.deleteAllByEventId(event.getId());
+        if (req.reminderMinutes() != null && req.reminderMinutes() >= 0) {
+            eventReminderRepository.save(EventReminder.builder()
+                    .event(event)
+                    .minutesBefore(req.reminderMinutes())
+                    .channel("APP")
+                    .build());
+        }
         notifyCalendarMembers(
                 cal,
                 principal.userId(),
                 "success", "일정 '" + event.getTitle() + "'이 수정되었습니다.",
                 "info", "[" + cal.getName() + "] " + editor.getName() + "님이 '" + event.getTitle() + "' 일정을 수정했습니다."
         );
-        return ApiResponse.ok(toDto(event, List.of()));
+        return ApiResponse.ok(toDto(event, req.reminderMinutes(), List.of()));
     }
 
     @Operation(summary = "일정 삭제")
@@ -285,7 +314,7 @@ public class EventController {
         });
     }
 
-    private EventDto toDto(Event e, List<CommentDto> comments) {
+    private EventDto toDto(Event e, Integer reminderMinutes, List<CommentDto> comments) {
         ZoneOffset kst = ZoneOffset.ofHours(9);
         Map<String, Object> meta = e.getMetadata();
         Double lat = meta != null && meta.get("lat") instanceof Number n ? n.doubleValue() : null;
@@ -303,6 +332,7 @@ public class EventController {
                 e.isAllDay(),
                 e.getRrule(),
                 e.getSource(),
+                reminderMinutes,
                 comments
         );
     }

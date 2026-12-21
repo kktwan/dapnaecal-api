@@ -6,6 +6,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.OffsetDateTime;
+
 @Entity
 @Table(name = "event_reminders")
 @Getter
@@ -26,10 +28,17 @@ public class EventReminder {
     @Column(nullable = false, length = 20)
     private String channel = "APP";
 
+    @Column(name = "sent_at")
+    private OffsetDateTime sentAt;
+
     @Builder
     public EventReminder(Event event, int minutesBefore, String channel) {
         this.event = event;
         this.minutesBefore = minutesBefore;
         if (channel != null) this.channel = channel;
+    }
+
+    public void markSent(OffsetDateTime when) {
+        this.sentAt = when;
     }
 }
