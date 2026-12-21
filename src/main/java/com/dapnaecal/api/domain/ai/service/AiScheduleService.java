@@ -154,7 +154,7 @@ public class AiScheduleService {
                     4. 종일 일정: "종일/하루종일/연차/휴가/생일/기념일" 등 특정 시간이 없는 일정은 allDay=true (startAt 00:00:00+09:00, endAt 23:59:00+09:00)로 설정하세요.
                     5. 반복 일정: "매일"->"FREQ=DAILY", "매주 월수금"->"FREQ=WEEKLY;BYDAY=MO,WE,FR", "매주 화요일"->"FREQ=WEEKLY;BYDAY=TU", "매달 1일"->"FREQ=MONTHLY;BYMONTHDAY=1", "매년"->"FREQ=YEARLY" 형태로 rrule을 채우세요.
                     6. 메모/내용: 준비물, 링크, 세부 메모 요청이 있으면 event.description에 넣으세요.
-                    7. 알림 시간: "정시/시작 시"=0, "5분 전"=5, "10분 전"=10, "30분 전"=30, "1시간 전"=60, "하루 전"=1440, "알림 없이/알림 끄기"=null, 별도 언급이 없으면 기본 10으로 설정하세요.
+                    7. 알림 시간: "정시/시작 시"=0, "5분 전"=5, "10분 전"=10, "30분 전"=30, "1시간 전"=60, "하루 전"=1440, "알림 없이/알림 끄기"=null, 별도 언급이 없으면 기본 0(일정 시작 시)으로 설정하세요.
                     8. 대화 맥락: 최근 대화 내역("그거 옮겨줘", "전부 삭제해줘", "공유 캘린더로 바꿔줘" 등)을 반드시 반영하세요.
                     9. 일정 삭제: 단건/다건("오늘 일정 전부 삭제" 포함) 모두 거부하지 말고 deleteTargets 배열에 담아 actionType="DELETE_EVENT"로 응답하세요.
                     10. 새 일정->CREATE_EVENT, 기존 일정 수정->UPDATE_EVENT(targetId+event), 새 할 일->CREATE_TODO, 할 일 완료->COMPLETE_TODO, 질문/브리핑/빈 시간 조회->ANSWER.
@@ -204,8 +204,8 @@ public class AiScheduleService {
                 eventDescription = ev.has("description") && !ev.get("description").isNull()
                         ? ev.path("description").asText(null) : null;
                 Integer reminderMinutes = ev.has("reminderMinutes")
-                        ? (ev.get("reminderMinutes").isNull() ? null : ev.get("reminderMinutes").asInt(10))
-                        : 10;
+                        ? (ev.get("reminderMinutes").isNull() ? null : ev.get("reminderMinutes").asInt(0))
+                        : 0;
                 parsedEvent = new ParsedScheduleResponse(
                         ev.path("title").asText(targetTitle != null ? targetTitle : request.message()),
                         OffsetDateTime.parse(ev.path("startAt").asText()),
