@@ -10,6 +10,7 @@ import com.dapnaecal.api.domain.calendar.repository.CalendarMemberRepository;
 import com.dapnaecal.api.domain.calendar.repository.CalendarRepository;
 import com.dapnaecal.api.domain.event.entity.Event;
 import com.dapnaecal.api.domain.event.repository.EventRepository;
+import com.dapnaecal.api.domain.sse.service.SseNotificationService;
 import com.dapnaecal.api.domain.todo.entity.Todo;
 import com.dapnaecal.api.domain.todo.repository.TodoRepository;
 import com.dapnaecal.api.domain.user.entity.User;
@@ -43,6 +44,7 @@ public class AuthController {
     private final TodoRepository todoRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
+    private final SseNotificationService sseNotificationService;
 
     public record SignupRequest(
             @Email @NotBlank String email,
@@ -178,6 +180,7 @@ public class AuthController {
             throw BusinessException.badRequest("닉네임은 30자 이내로 입력해주세요.");
         }
         user.updateProfile(trimmed, null);
+        sseNotificationService.pushSync(user.getId(), "profile");
         return ApiResponse.ok(new UserInfo(user.getId(), user.getEmail(), user.getName(), user.getProvider(), user.getAvatarUrl()));
     }
 
