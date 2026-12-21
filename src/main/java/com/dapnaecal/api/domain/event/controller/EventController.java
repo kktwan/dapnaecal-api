@@ -12,6 +12,7 @@ import com.dapnaecal.api.domain.event.repository.EventCommentRepository;
 import com.dapnaecal.api.domain.event.repository.EventQueryRepository;
 import com.dapnaecal.api.domain.event.repository.EventReminderRepository;
 import com.dapnaecal.api.domain.event.repository.EventRepository;
+import com.dapnaecal.api.domain.integration.service.GoogleCalendarSyncService;
 import com.dapnaecal.api.domain.sse.service.SseNotificationService;
 import com.dapnaecal.api.domain.user.entity.User;
 import com.dapnaecal.api.domain.user.repository.UserRepository;
@@ -46,6 +47,7 @@ public class EventController {
     private final CalendarMemberRepository calendarMemberRepository;
     private final UserRepository userRepository;
     private final SseNotificationService sseNotificationService;
+    private final GoogleCalendarSyncService googleCalendarSyncService;
 
     public record CommentDto(Long id, String author, String content, OffsetDateTime createdAt) {}
 
@@ -163,6 +165,7 @@ public class EventController {
         }
 
         Event saved = eventRepository.save(event);
+        googleCalendarSyncService.pushCreateToGoogle(principal.userId(), saved);
         if (req.reminderMinutes() != null && req.reminderMinutes() >= 0) {
             eventReminderRepository.save(EventReminder.builder()
                     .event(saved)
@@ -214,6 +217,7 @@ public class EventController {
                 meta
         );
         eventReminderRepository.deleteAllByEventId(event.getId());
+        googleCalendarSyncService.pushUpdateToGoogle(principal.userId(), event);
         if (req.reminderMinutes() != null && req.reminderMinutes() >= 0) {
             eventReminderRepository.save(EventReminder.builder()
                     .event(event)
@@ -246,6 +250,7 @@ public class EventController {
         User actor = userRepository.findById(principal.userId())
                 .orElseThrow(() -> BusinessException.notFound("사용자를 찾을 수 없습니다."));
         String title = event.getTitle();
+        googleCalendarSyncService.pushDeleteFromGoogle(principal.userId(), event);
         eventRepository.delete(event);
         notifyCalendarMembers(
                 cal,

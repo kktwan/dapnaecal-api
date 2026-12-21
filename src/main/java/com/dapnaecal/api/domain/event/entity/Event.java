@@ -59,6 +59,9 @@ public class Event {
     @Column(nullable = false, length = 20)
     private String source = "MANUAL";
 
+    @Column(name = "google_event_id", length = 255)
+    private String googleEventId;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
     private Map<String, Object> metadata = new HashMap<>();
@@ -116,6 +119,10 @@ public class Event {
         this.allDay = allDay;
         this.rrule = rrule;
         if (metadata != null) this.metadata = metadata;
+    }
+
+    public void setGoogleEventId(String googleEventId) {
+        this.googleEventId = googleEventId;
     }
 
     @PrePersist
