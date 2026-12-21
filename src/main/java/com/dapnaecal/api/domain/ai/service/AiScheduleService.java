@@ -86,8 +86,25 @@ public class AiScheduleService {
         }
 
         try {
+            ZonedDateTime now = ZonedDateTime.now(zoneId);
+            StringBuilder dateRef = new StringBuilder();
+            String[] koDays = {"", "월", "화", "수", "목", "금", "토", "일"};
+            for (int i = 0; i < 14; i++) {
+                ZonedDateTime d = now.plusDays(i);
+                String tag = i == 0 ? "/오늘" : i == 1 ? "/내일" : i == 2 ? "/모레" : i == 3 ? "/글피" : "";
+                if (i > 0) dateRef.append(", ");
+                dateRef.append(d.toLocalDate())
+                        .append("(")
+                        .append(koDays[d.getDayOfWeek().getValue()])
+                        .append(tag)
+                        .append(")");
+            }
+
             String historyJson = objectMapper.writeValueAsString(
                     request.history() != null ? request.history() : List.of()
+            );
+            String calendarsJson = objectMapper.writeValueAsString(
+                    request.calendars() != null ? request.calendars() : List.of()
             );
             String eventsJson = objectMapper.writeValueAsString(
                     request.events() != null ? request.events() : List.of()
@@ -98,20 +115,24 @@ public class AiScheduleService {
 
             String prompt = """
                     당신은 친근하고 유능한 한국어 AI 캘린더 비서 '답내캘 AI'입니다.
-                    현재 시각: %s (%s)
+                    현재 시각: %s (%s, %s요일)
+                    향후 14일 달력 기준표 (요일·날짜 계산 시 반드시 참고): %s
+                    사용자의 캘린더 목록 (id, name, type): %s
                     최근 대화 내역: %s
                     사용자의 현재 일정 목록 (각 항목의 id를 정확히 참조하세요): %s
                     사용자의 현재 할 일 목록 (각 항목의 id를 정확히 참조하세요): %s
 
                     사용자 메시지를 분석해서 반드시 아래 JSON 형식으로만 응답하세요:
                     {
-                      "reply": "사용자에게 보여줄 자연스럽고 간결한 한국어 답변 (2~3문장)",
+                      "reply": "사용자에게 보여줄 자연스럽고 간결한 한국어 답변 (2~3문장, 어떤 캘린더/날짜/시간/알림으로 잡았는지 자연스럽게 언급)",
                       "actionType": "CREATE_EVENT" | "UPDATE_EVENT" | "DELETE_EVENT" | "CREATE_TODO" | "COMPLETE_TODO" | "ANSWER",
                       "targetId": "단건 UPDATE_EVENT/COMPLETE_TODO 대상 id, 그 외 null",
                       "targetTitle": "대상 제목, 그 외 null",
                       "deleteTargets": null 또는 [{"id": "일정id", "title": "일정제목"}, ...],
                       "event": null 또는 {
+                        "calendarId": "사용자의 캘린더 목록 중 가장 적합한 id (문자열)",
                         "title": string,
+                        "description": string|null,
                         "startAt": "ISO8601 OffsetDateTime (예: 2026-12-22T15:00:00+09:00)",
                         "endAt": "ISO8601 OffsetDateTime",
                         "allDay": boolean,
@@ -127,17 +148,22 @@ public class AiScheduleService {
                     }
 
                     규칙:
-                    - 최근 대화 내역의 맥락("전부 삭제해줘", "순서대로", "그거 옮겨줘" 등)을 반드시 반영하세요.
-                    - 일정 삭제/취소 요청(1개든 여러 개든, "오늘 일정 전부 삭제", "전부 삭제해줘" 포함!) -> UI에 확인 버튼이 따로 뜨므로 거부하지 말고, 해당하는 모든 일정을 deleteTargets 배열에 담아 actionType="DELETE_EVENT"로 응답하세요!
-                    - 새 일정 등록/추가/예약 -> actionType="CREATE_EVENT", event 채우기
-                    - 기존 일정 시간/장소/제목/알림 변경 -> actionType="UPDATE_EVENT", targetId + event 채우기
-                    - 알림 시간 요청("10분 전 알림", "30분 전", "1시간 전", "정시 알림", "하루 전") -> event.reminderMinutes에 분 단위 정수로 정확히 설정(정시=0, 10분 전=10, 30분 전=30, 1시간 전=60, 하루 전=1440). "알림 없이/알림 끄기" -> null. 별도 언급이 없으면 기본 10.
-                    - 새 할 일 추가 -> actionType="CREATE_TODO", todo 채우기
-                    - 기존 할 일 완료 -> actionType="COMPLETE_TODO", targetId + targetTitle 채우기
-                    - 조회/브리핑/빈 시간 질문 -> actionType="ANSWER"
+                    1. 캘린더 선택: 사용자가 캘린더 이름이나 성격("커플", "공유", "업무", "회사", "운동", "개인" 등)을 말하면 사용자의 캘린더 목록에서 가장 일치하는 id를 event.calendarId에 정확히 넣으세요. 별도 언급이 없으면 첫 번째 PERSONAL 캘린더 id를 선택하세요.
+                    2. 날짜·기간 계산: "오늘/내일/모레/글피/이번주 X요일/다음주 X요일/주말/12월 25일/크리스마스/24일부터 26일까지(2박3일)" 등은 반드시 위 14일 달력 기준표로 정확히 계산하세요.
+                    3. 시간 계산: "아침(09:00)/점심(12:00)/저녁(19:00)/밤(21:00)/반(30분)/2시간 동안/3시부터 5시 반까지" 등을 정확히 반영하고, 종료 시간이 없으면 기본 +1시간으로 설정하세요.
+                    4. 종일 일정: "종일/하루종일/연차/휴가/생일/기념일" 등 특정 시간이 없는 일정은 allDay=true (startAt 00:00:00+09:00, endAt 23:59:00+09:00)로 설정하세요.
+                    5. 반복 일정: "매일"->"FREQ=DAILY", "매주 월수금"->"FREQ=WEEKLY;BYDAY=MO,WE,FR", "매주 화요일"->"FREQ=WEEKLY;BYDAY=TU", "매달 1일"->"FREQ=MONTHLY;BYMONTHDAY=1", "매년"->"FREQ=YEARLY" 형태로 rrule을 채우세요.
+                    6. 메모/내용: 준비물, 링크, 세부 메모 요청이 있으면 event.description에 넣으세요.
+                    7. 알림 시간: "정시/시작 시"=0, "5분 전"=5, "10분 전"=10, "30분 전"=30, "1시간 전"=60, "하루 전"=1440, "알림 없이/알림 끄기"=null, 별도 언급이 없으면 기본 10으로 설정하세요.
+                    8. 대화 맥락: 최근 대화 내역("그거 옮겨줘", "전부 삭제해줘", "공유 캘린더로 바꿔줘" 등)을 반드시 반영하세요.
+                    9. 일정 삭제: 단건/다건("오늘 일정 전부 삭제" 포함) 모두 거부하지 말고 deleteTargets 배열에 담아 actionType="DELETE_EVENT"로 응답하세요.
+                    10. 새 일정->CREATE_EVENT, 기존 일정 수정->UPDATE_EVENT(targetId+event), 새 할 일->CREATE_TODO, 할 일 완료->COMPLETE_TODO, 질문/브리핑/빈 시간 조회->ANSWER.
 
                     사용자 메시지: %s
-                    """.formatted(ZonedDateTime.now(zoneId), zoneId, historyJson, eventsJson, todosJson, request.message());
+                    """.formatted(
+                    now, zoneId, koDays[now.getDayOfWeek().getValue()],
+                    dateRef, calendarsJson, historyJson, eventsJson, todosJson, request.message()
+            );
 
             Map<String, Object> response = geminiFeignClient.generateContent(
                     geminiModel,
@@ -168,9 +194,15 @@ public class AiScheduleService {
             }
 
             ParsedScheduleResponse parsedEvent = null;
+            String eventCalendarId = null;
+            String eventDescription = null;
             if (("CREATE_EVENT".equals(actionType) || "UPDATE_EVENT".equals(actionType))
                     && node.has("event") && !node.get("event").isNull()) {
                 JsonNode ev = node.get("event");
+                eventCalendarId = ev.has("calendarId") && !ev.get("calendarId").isNull()
+                        ? ev.path("calendarId").asText(null) : null;
+                eventDescription = ev.has("description") && !ev.get("description").isNull()
+                        ? ev.path("description").asText(null) : null;
                 Integer reminderMinutes = ev.has("reminderMinutes")
                         ? (ev.get("reminderMinutes").isNull() ? null : ev.get("reminderMinutes").asInt(10))
                         : 10;
@@ -202,6 +234,8 @@ public class AiScheduleService {
                     targetId,
                     targetTitle,
                     deleteTargets.isEmpty() ? null : deleteTargets,
+                    eventCalendarId,
+                    eventDescription,
                     parsedEvent,
                     parsedTodo,
                     "GEMINI"
@@ -223,6 +257,8 @@ public class AiScheduleService {
                     null,
                     null,
                     null,
+                    null,
+                    null,
                     new AiChatResponse.ParsedTodo(title.isEmpty() ? msg : title, null, "MEDIUM"),
                     "RULE_FALLBACK"
             );
@@ -231,6 +267,8 @@ public class AiScheduleService {
         return new AiChatResponse(
                 "요청하신 일정을 정리해 봤어요. 확인 후 바로 캘린더에 등록해 보세요!",
                 "CREATE_EVENT",
+                null,
+                null,
                 null,
                 null,
                 null,

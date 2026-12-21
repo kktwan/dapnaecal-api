@@ -9,10 +9,17 @@ public record AiChatRequest(
         String message,
         String timezone,
         List<ChatTurn> history,
+        List<CalendarSummary> calendars,
         List<EventSummary> events,
         List<TodoSummary> todos
 ) {
     public record ChatTurn(String role, String text) {}
+
+    public record CalendarSummary(
+            String id,
+            String name,
+            String type
+    ) {}
 
     public record EventSummary(
             String id,

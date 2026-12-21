@@ -8,6 +8,8 @@ public record AiChatResponse(
         String targetId,
         String targetTitle,
         List<TargetRef> deleteTargets,
+        String calendarId,
+        String description,
         ParsedScheduleResponse parsedEvent,
         ParsedTodo parsedTodo,
         String provider
