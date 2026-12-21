@@ -52,11 +52,22 @@ public class AiScheduleService {
                     입력: %s
                     """.formatted(ZonedDateTime.now(zoneId), zoneId, request.text());
 
-            Map<String, Object> response = geminiFeignClient.generateContent(
-                    geminiModel,
-                    geminiApiKey,
-                    GeminiFeignClient.buildJsonPromptRequest(prompt)
-            );
+            Map<String, Object> response;
+            try {
+                response = geminiFeignClient.generateContent(
+                        geminiModel,
+                        geminiApiKey,
+                        GeminiFeignClient.buildJsonPromptRequest(prompt)
+                );
+            } catch (Exception firstEx) {
+                log.warn("Primary Gemini model '{}' failed ({}), retrying once...", geminiModel, firstEx.getMessage());
+                Thread.sleep(500);
+                response = geminiFeignClient.generateContent(
+                        geminiModel,
+                        geminiApiKey,
+                        GeminiFeignClient.buildJsonPromptRequest(prompt)
+                );
+            }
             String jsonText = extractGeminiText(response);
             JsonNode node = objectMapper.readTree(jsonText);
 
@@ -165,11 +176,22 @@ public class AiScheduleService {
                     dateRef, calendarsJson, historyJson, eventsJson, todosJson, request.message()
             );
 
-            Map<String, Object> response = geminiFeignClient.generateContent(
-                    geminiModel,
-                    geminiApiKey,
-                    GeminiFeignClient.buildJsonPromptRequest(prompt)
-            );
+            Map<String, Object> response;
+            try {
+                response = geminiFeignClient.generateContent(
+                        geminiModel,
+                        geminiApiKey,
+                        GeminiFeignClient.buildJsonPromptRequest(prompt)
+                );
+            } catch (Exception firstEx) {
+                log.warn("Primary Gemini model '{}' failed ({}), retrying once...", geminiModel, firstEx.getMessage());
+                Thread.sleep(500);
+                response = geminiFeignClient.generateContent(
+                        geminiModel,
+                        geminiApiKey,
+                        GeminiFeignClient.buildJsonPromptRequest(prompt)
+                );
+            }
             String jsonText = extractGeminiText(response);
             JsonNode node = objectMapper.readTree(jsonText);
 

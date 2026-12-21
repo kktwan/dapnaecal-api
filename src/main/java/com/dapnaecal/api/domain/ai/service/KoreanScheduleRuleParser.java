@@ -92,11 +92,15 @@ public class KoreanScheduleRuleParser {
         }
 
         String cleanedTitle = rawText
-                .replaceAll("(오늘|내일|모레|이번\\s?주|다음\\s?주|매주|매일|매월|매달)", "")
-                .replaceAll("\\d{1,2}월\\s*\\d{1,2}일", "")
-                .replaceAll("[월화수목금토일]요일", "")
-                .replaceAll("(오전|오후|저녁|아침|낮)?\\s*\\d{1,2}시(?:\\s*\\d{1,2}분|\\s*반)?(에)?", "")
+                .replaceAll("(오늘|내일|모레|글피|이번\\s?주|다음\\s?주|매주|매일|매월|매달)", "")
+                .replaceAll("\\d{1,2}월\\s*\\d{1,2}일(에)?", "")
+                .replaceAll("[월화수목금토일]요일(에)?", "")
+                .replaceAll("(오전|오후|저녁|아침|낮)?\\s*\\d{1,2}시(?:\\s*\\d{1,2}분|\\s*반)?(에|부터|까지)?", "")
                 .replaceAll("\\d{1,2}시간", "")
+                .replaceAll("(제목으로|이름으로|일정으로)", "")
+                .replaceAll("(커플|공유|업무|개인|구글|내)?\\s*(공유\\s*)?캘린더(에|로)?", "")
+                .replaceAll("일정\\s*(추가해줘|추가|등록해줘|등록|잡아줘|넣어줘)", "")
+                .replaceAll("(추가해줘|등록해줘|잡아줘|넣어줘)$", "")
                 .replaceAll("\\s+", " ")
                 .trim();
 
@@ -116,7 +120,7 @@ public class KoreanScheduleRuleParser {
                 allDay,
                 location,
                 rrule,
-                allDay ? null : 30,
+                allDay ? null : 0,
                 "RULE_FALLBACK"
         );
     }
