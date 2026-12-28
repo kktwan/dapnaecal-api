@@ -22,8 +22,18 @@ public interface EventReminderRepository extends JpaRepository<EventReminder, Lo
             join fetch r.event e
             join fetch e.calendar c
             where r.sentAt is null
+              and (e.rrule is null or e.rrule = '')
               and e.startAt >= :minStart
               and e.startAt <= :maxStart
             """)
     List<EventReminder> findUnsentCandidates(OffsetDateTime minStart, OffsetDateTime maxStart);
+
+    @Query("""
+            select r from EventReminder r
+            join fetch r.event e
+            join fetch e.calendar c
+            where e.rrule is not null
+              and e.rrule <> ''
+            """)
+    List<EventReminder> findRecurringReminders();
 }
